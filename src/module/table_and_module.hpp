@@ -41,7 +41,7 @@ struct Function {
   constexpr Function(std::string_view name, bool is_public, eden::flat_map16<std::string_view, Variable>&& parameters, TypeID return_typeID)
   : locals(std::move(parameters)), return_typeID(return_typeID),
     name(name.data()), name_len(name.length()),
-    is_public(is_public), num_parameters(eden::narrow<u8_t>(locals.size()))
+    is_public(is_public), num_parameters(locals.size() | eden::narrow_u8)
     {}
 
   InlineNodiscardCXPR std::string_view nameof() const noexcept { return {name, name_len}; }
@@ -167,10 +167,10 @@ public:
 
     TypeID res{.derived = TypeID::ARRAY, .module_id = id, .id = 0};
     if(arr)
-      res.id = eden::narrow<u16_t>(array_types.index_of(eden::unsafe, arr));
+      res.id = array_types.index_of(eden::unsafe, arr) | eden::narrow_u16;
     else
       array_types.emplace_back(std::move(tmp)),
-      res.id = eden::narrow<u16_t>(array_types.size() - 1);
+      res.id = array_types.size() - 1 | eden::narrow_u16;
     
     return res;
   }
@@ -182,7 +182,7 @@ public:
     if(not success) return errorID;
     
     custom_types.getFromIndex(idx).member_table().variables = std::move(members);
-    return TypeID{ .derived = TypeID::CUSTOM, .module_id = id, .id = eden::narrow<u16_t>(idx) };
+    return TypeID{ .derived = TypeID::CUSTOM, .module_id = id, .id = idx | eden::narrow_u16 };
   }
 
 #define pre assert(array_typeID.module_id == id); assert(array_typeID.derived == TypeID::ARRAY); assert(not array_typeID.isPointer());
@@ -203,7 +203,7 @@ public:
   getCustomTypeID(std::string_view name) noexcept {
     auto const custom = custom_types.find(name);
     if(custom)
-      return {.derived = TypeID::CUSTOM, .module_id = id, .id = eden::narrow<u16_t>(custom_types.index_of(eden::unsafe, custom))};
+      return {.derived = TypeID::CUSTOM, .module_id = id, .id = custom_types.index_of(eden::unsafe, custom) | eden::narrow_u16};
     else
       return errorID;
   }

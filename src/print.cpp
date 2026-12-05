@@ -125,7 +125,7 @@ printParsed() noexcept {
     auto const& tu = getParserTU(i);
     std::println("\n--- Parser Output --- {}", tu.name);
     for (sz_t j{}; j<tu.functions.size(); ++j) {
-      Parser::printFunction(tu, eden::narrow<u16_t>(j));
+      Parser::printFunction(tu, j | eden::narrow_u16);
       std::println();
     }
     std::println("\n--- Parser Output ---");

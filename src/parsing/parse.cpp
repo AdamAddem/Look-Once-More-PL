@@ -249,7 +249,7 @@ class ParsingContext {
     {
       auto const member_token = tokens.take();
       access_node.length = member_token.position + member_token.length - access_node.position;
-      access_node.module_access_data.member_offset = member_token.position - access_node.position | eden::narrow<u16_t>;
+      access_node.module_access_data.member_offset = member_token.position - access_node.position | eden::narrow_u16;
     }
 
     static_assert(not Settings::SUBMODULE_SUPPORT);

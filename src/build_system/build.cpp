@@ -97,7 +97,7 @@ class Globals {
 
     std::construct_at<TUnion>(tu_array, C_TU_ID)->m.name = "__C";
     for (sz_t i{MAIN_TU_ID}; i<num_tus; ++i) {
-      auto const id = eden::narrow<u16_t>(i);
+      auto const id = i | eden::narrow_u16;
       auto* tu = std::construct_at<TUnion>(tu_array + i, id);
 
       auto const& path = module_paths[i];
@@ -294,7 +294,7 @@ parseTUs() {
 
   for (sz_t i{MAIN_TU_ID}; i<Globals::numTUs(); ++i) {
     auto const begin_time = chrono_now();
-    auto& parser_tu = Globals::getTU(eden::narrow<u16_t>(i)).parser_tu;
+    auto& parser_tu = Globals::getTU(i | eden::narrow_u16).parser_tu;
     has_error |= parseTU(parser_tu);
     auto const end_time = chrono_now();
     Globals::addParsingBenchmark(end_time - begin_time, parser_tu.module.getID());
@@ -342,7 +342,7 @@ void outputBenchmarks(nanoseconds linking_time) noexcept {
   auto print_and_sum = [] (auto time_ptr) {
     nanoseconds total{};
     for (auto i{MAIN_TU_ID}; i<Globals::numTUs(); ++i) {
-      auto const ns = Globals::getBenchmark(eden::narrow<u16_t>(i)).*time_ptr;
+      auto const ns = Globals::getBenchmark(i | eden::narrow_u16).*time_ptr;
       auto const us = to_us(ns);
       std::println("  {}\ttook\t{}, {}", getNameOfModule(i), us, ns);
       total += ns;

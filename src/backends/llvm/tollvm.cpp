@@ -619,13 +619,13 @@ class LoweringContext final {
 
     switch (block.terminator_type) { using enum PeepIR::Block::Terminator;
     case BR:
-      builder.CreateBr( llvm_blocks[block.br.next_block_offset + eden::narrow<i16_t>(block_idx)] );
+      builder.CreateBr( llvm_blocks[block.br.next_block_offset + block_idx | eden::narrow_i16] );
       break;
     case BRC:
       builder.CreateCondBr(
         builder.CreateTrunc(branch_value, llvm::Type::getInt1Ty(backend.context)),
-        llvm_blocks[block.brc.true_block_offset + eden::narrow<i16_t>(block_idx)],
-        llvm_blocks[block.brc.false_block_offset + eden::narrow<i16_t>(block_idx)]);
+        llvm_blocks[block.brc.true_block_offset + block_idx | eden::narrow_i16],
+        llvm_blocks[block.brc.false_block_offset + block_idx | eden::narrow_i16]);
       break;
     case RET: builder.CreateRet(branch_value); break;
       
@@ -703,7 +703,7 @@ public:
     
     // add all functions to llvm first
     for (sz_t i{}; i<num_fns; ++i) {
-      auto const& fn_symbol = peeped_tu.module.getFunction(eden::narrow<u16_t>(i));
+      auto const& fn_symbol = peeped_tu.module.getFunction(i | eden::narrow_u16);
       auto const llvm_fn = 
         llvm::Function::Create(
           codegen.translateFunctionType(fn_symbol),
@@ -716,7 +716,7 @@ public:
 
     // codegen after all fns added
     for (sz_t i{}; i<num_fns; ++i)
-      codegen.genFunction(eden::narrow<u16_t>(i));
+      codegen.genFunction(i | eden::narrow_u16);
 
     if (peeped_tu.module.getID() == MAIN_TU_ID) [[unlikely]] {
       auto const main_fn = backend->module.getFunction( TemporaryStringCat{peeped_tu.name, "::main"} );

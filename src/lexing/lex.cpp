@@ -317,7 +317,7 @@ class LexingContext {
     auto const idx = combine(first, second);
     auto const [is_double, type] = symbol_map[idx];
     current_position += 1 + u32_t(is_double);
-    token_list.emplace_back(type, eden::narrow<u16_t>(current_position - pos), pos);
+    token_list.emplace_back(type, current_position - pos | eden::narrow_u16, pos);
 
     if (type == TokenType::INVALID_TOKEN)
       error_at_currentpos(std::format("Unrecognized symbol ( {} ).", (char) first));

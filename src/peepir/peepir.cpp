@@ -96,7 +96,7 @@ class PeepingContext {
   InlineNodiscardCXPR bool is_current_block_empty() const noexcept { return previous_blocks_total_instructions == instructions.size(); }
 
   constexpr void forceNewBlock() noexcept {
-    current_block.num_instructions = eden::narrow<u16_t>(instructions.size() - previous_blocks_total_instructions);
+    current_block.num_instructions = instructions.size() - previous_blocks_total_instructions | eden::narrow_u16;
     blocks.emplace_back(current_block);
     current_block = {};
     previous_blocks_total_instructions = instructions.size();
@@ -246,7 +246,7 @@ class PeepingContext {
       if (not member_function->is_public) error(module_access_node, "Identifier not a public member of module.");
 
       res.module_id = import_id;
-      res.id = imported_module.getFunctionID(eden::unsafe, member_function) | eden::narrow<u16_t>; 
+      res.id = imported_module.getFunctionID(eden::unsafe, member_function) | eden::narrow_u16; 
       res.is_function = true;
       access_instr.type = Instruction::MODULE_FUNCTION;
       access_instr.module_member_data.member_id = res.id;
@@ -256,7 +256,7 @@ class PeepingContext {
       if (not member_variable->is_public) error(module_access_node, "Identifier not a public member of module.");
 
       access_instr.type = Instruction::MODULE_GLOBAL;
-      access_instr.module_member_data.member_id = imported_module.getVariableID(eden::unsafe, member_variable) | eden::narrow<u16_t>; 
+      access_instr.module_member_data.member_id = imported_module.getVariableID(eden::unsafe, member_variable) | eden::narrow_u16; 
       res = member_variable->typeID;
       res.qualifiers = member_variable->qualifiers;
     }
@@ -297,7 +297,7 @@ class PeepingContext {
     auto const identifier = identifier_node.identifier_val(fileOf(identifier_node));
 
     if (auto const member_variable = member_table.getPublicVariable(identifier))
-      type_member.type_member_data.member_id = member_table.getVariableID(eden::unsafe, member_variable) | eden::narrow<u16_t>, 
+      type_member.type_member_data.member_id = member_table.getVariableID(eden::unsafe, member_variable) | eden::narrow_u16, 
       res = member_variable->typeID,
       res.qualifiers = member_variable->qualifiers,
       res.qualifiers.writable = custom_expression.qualifiers.writable ? true : res.qualifiers.writable;
@@ -460,7 +460,7 @@ class PeepingContext {
     }
 
     for (sz_t i{}; i<parameter_count; ++i) {
-      auto const& parameter_typeID = fn.getLocal(eden::narrow<i16_t>(i)).typeID;
+      auto const& parameter_typeID = fn.getLocal(i | eden::narrow_i16).typeID;
 
       auto const argument_instr_index = instructions.size();
       auto const argument_typeID = peepExpression();
@@ -832,14 +832,14 @@ class PeepingContext {
     peepScopedStatement(while_node.while_data.num_substatements);
     if (is_current_block_empty())
       addInstruction(Instruction{Instruction::NOOP});
-    current_block.end_with_br( eden::narrow<i16_t>( condition_idx - current_block_index() ) );
+    current_block.end_with_br( condition_idx - current_block_index() | eden::narrow_i16 );
 
     forceNewBlock();
     auto const after_loop_offset = current_block_index() - condition_idx;
 
     blocks[condition_idx].end_with_brc(
-      eden::narrow<i16_t>(loop_body_offset),
-      eden::narrow<i16_t>(after_loop_offset));
+      loop_body_offset  | eden::narrow_i16,
+      after_loop_offset | eden::narrow_i16);
   }
 #undef pre
 
@@ -868,10 +868,10 @@ class PeepingContext {
 
     auto const after_block_offset = current_block_index() - condition_block_idx; // equal to false_block_offset if no 'else' statements
 
-    blocks[true_block_idx].end_with_br( eden::narrow<i16_t>(after_block_offset) );
+    blocks[true_block_idx].end_with_br( after_block_offset | eden::narrow_i16 );
     blocks[condition_block_idx].end_with_brc(
-      eden::narrow<i16_t>(true_block_offset),
-      eden::narrow<i16_t>(false_block_offset));
+      true_block_offset  | eden::narrow_i16,
+      false_block_offset | eden::narrow_i16);
   }
 #undef pre
 

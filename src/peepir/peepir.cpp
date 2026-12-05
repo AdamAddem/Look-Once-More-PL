@@ -1,6 +1,7 @@
 #include "peepir.hpp"
 
 #include "build_system/build.hpp"
+#include "edenlib/type_flags.hpp"
 #include "error.hpp"
 #include "module/types.hpp"
 #include "parsing/ast.hpp"
@@ -244,18 +245,18 @@ class PeepingContext {
     if (auto const member_function = imported_module.getFunction(member_name)) {
       if (not member_function->is_public) error(module_access_node, "Identifier not a public member of module.");
 
-      access_instr.type = Instruction::MODULE_FUNCTION;
-      access_instr.module_member_data.member_id = member_function->id;
       res.module_id = import_id;
-      res.id = member_function->id;
+      res.id = imported_module.getFunctionID(eden::unsafe, member_function) | eden::narrow<u16_t>; 
       res.is_function = true;
+      access_instr.type = Instruction::MODULE_FUNCTION;
+      access_instr.module_member_data.member_id = res.id;
     }
     else if (auto const member_variable = imported_module.getVariable(member_name)) {
       edenUnreachable("Globals unimplemented.");
       if (not member_variable->is_public) error(module_access_node, "Identifier not a public member of module.");
 
       access_instr.type = Instruction::MODULE_GLOBAL;
-      access_instr.module_member_data.member_id = member_variable->id;
+      access_instr.module_member_data.member_id = imported_module.getVariableID(eden::unsafe, member_variable) | eden::narrow<u16_t>; 
       res = member_variable->typeID;
       res.qualifiers = member_variable->qualifiers;
     }
@@ -293,10 +294,10 @@ class PeepingContext {
     auto const& custom_type = custom_expression.getCustomType();
     auto const& member_table = custom_type.member_table();
     auto const identifier_node = nodes.take();
-    auto const identifier = identifier_node.identifier_val( fileOf(identifier_node) );
+    auto const identifier = identifier_node.identifier_val(fileOf(identifier_node));
 
     if (auto const member_variable = member_table.getPublicVariable(identifier))
-      type_member.type_member_data.member_id = member_variable->id,
+      type_member.type_member_data.member_id = member_table.getVariableID(eden::unsafe, member_variable) | eden::narrow<u16_t>, 
       res = member_variable->typeID,
       res.qualifiers = member_variable->qualifiers,
       res.qualifiers.writable = custom_expression.qualifiers.writable ? true : res.qualifiers.writable;
@@ -304,7 +305,7 @@ class PeepingContext {
     else if (auto const member_function = member_table.getPublicFunction(identifier))
       Unreachable("Member functions unimplemented."),
       (void)member_function;
-      
+    
     else
       error(identifier_node, "Identifier is not a public member of type."),
       res = errorID;
@@ -323,16 +324,16 @@ class PeepingContext {
 
     if (auto const variable = current_function->getLocal(identifier))
       identifier_instructon.type = Instruction::LOCAL,
-      identifier_instructon.local_data.id = variable->id,
+      identifier_instructon.local_data.id = current_function->locals.index_of(eden::unsafe, variable),
       res = variable->typeID,
       res.qualifiers = variable->qualifiers;
       
     else if (auto const function = parsed_tu.module.getFunction(identifier))
-      identifier_instructon.type = Instruction::FUNCTION,
-      identifier_instructon.function_data.id = function->id,
       res.module_id = parsed_tu.module.getID(),
-      res.id = function->id,
-      res.is_function = true;
+      res.id = parsed_tu.module.getFunctionID(eden::unsafe, function),
+      res.is_function = true,
+      identifier_instructon.type = Instruction::FUNCTION,
+      identifier_instructon.function_data.id = res.id;
       
     else if (auto const global = parsed_tu.module.getVariable(identifier))
       Unreachable("Globals unimplemented."),
@@ -986,7 +987,6 @@ public:
       peeper.nodes.end = parsed_fn.body.cend();
 
       peeper.current_function = &parsed_tu.module.getFunction(i);
-      peeper.current_function->locals.sort_by_unique_idx(Symbol::get_id_of); // this is dumb
       peeper.peepUntilEmpty();
 
       // transmutate the Parser::Function into a PeepIR::Function inplace

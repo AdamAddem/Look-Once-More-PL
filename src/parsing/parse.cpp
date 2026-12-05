@@ -249,7 +249,7 @@ class ParsingContext {
     {
       auto const member_token = tokens.take();
       access_node.length = member_token.position + member_token.length - access_node.position;
-      access_node.module_access_data.member_offset = eden::narrow<u16_t>(member_token.position - access_node.position);
+      access_node.module_access_data.member_offset = member_token.position - access_node.position | eden::narrow<u16_t>;
     }
 
     static_assert(not Settings::SUBMODULE_SUPPORT);
@@ -796,19 +796,19 @@ class ParsingContext {
 #define pre assert(tokens.previous().is(TokenType::LBRACE));
   constexpr void parseStructDecl(std::string_view name, [[maybe_unused]] bool is_public) noexcept { pre
 
-    eden::swap_vector<Symbol::Variable> members{eden::reserve_initial<2>};
+    eden::flat_map<std::string_view, Symbol::Variable> members{eden::reserve_initial<2>};
     while(true) {
       if(tokens.pop_if(TokenType::RBRACE)) break;
       if(tokens.peek_is(TokenType::INVALID_TOKEN)) { error(tokens.peek(), "Expected closing curly brace after struct definition."); break; }
       
       auto const [member_name, member_qualifiers, member_type] = parseHalfDeclaration();
-      members.emplace_back(member_type, member_qualifiers, member_name.originalString(current_file), true, members.size());
+      members.emplace(member_name.originalString(current_file), {member_type, member_qualifiers, true});
       if(not tokens.pop_if(TokenType::SEMI_COLON)) error(tokens.peek(), "Expected semi-colon after struct member declaration.");
     }
 
     if(module.addCustomType(name, std::move(members)) == errorID) {
-      auto [len, pos] = current_file.lenPosFromView(name);
-      error( Token{ Lexer::TokenType::INVALID_TOKEN, len, pos }, "Duplicated custom type name." );
+      auto const [len, pos] = current_file.lenPosFromView(name);
+      error(Token{Lexer::TokenType::INVALID_TOKEN, len, pos}, "Duplicated custom type name.");
     }
     
   }
@@ -822,23 +822,16 @@ class ParsingContext {
       return syncToSemicolon();
     }
 
-    eden::swap_vector16<Symbol::Variable> arguments;
+    eden::flat_map16<std::string_view, Symbol::Variable> arguments;
     bool is_variadic = false;
     if (tokens.peek_is(TokenType::RPAREN)) goto end_params;
 
-    while (true) {
-      if (tokens.pop_if(TokenType::DUNDER_VA)) {
-        is_variadic = true;
-        break;
-      }
+    do {
+      if (tokens.pop_if(TokenType::DUNDER_VA)) { is_variadic = true; break; }
 
       auto const [identifier_token, qualifiers, typeID] = parseHalfDeclaration<true>();
-      auto const parameter_idx = arguments.size();
-      arguments.emplace_back(typeID, qualifiers, identifier_token.originalString(current_file), false, parameter_idx);
-
-      if (not tokens.pop_if(TokenType::COMMA)) break;
-
-    }
+      arguments.emplace(identifier_token.originalString(current_file), {typeID, qualifiers, false});
+    } while(tokens.pop_if(TokenType::COMMA));
 
     end_params:
     if (not tokens.pop_if(TokenType::RPAREN))
@@ -851,21 +844,20 @@ class ParsingContext {
     if (not tokens.pop_if(TokenType::SEMI_COLON))
       return error(tokens.peek(), "Expected semi-colon.");
 
-    addExternDeclaration( name, std::move(arguments), return_typeID, is_variadic );
+    addExternDeclaration(name, std::move(arguments), return_typeID, is_variadic);
   }
 #undef pre
 
 #define pre assert(tokens.previous().is(TokenType::LPAREN));
   constexpr void parseFunctionDecl(std::string_view name, bool is_public) noexcept { pre
     Function current_function;
-    eden::swap_vector16<Symbol::Variable> parameters;
+    eden::flat_map16<std::string_view, Symbol::Variable> parameters;
 
     // parameters
     if (not tokens.pop_if(TokenType::RPAREN)) {
       while (true) {
         auto const [name_token, qualifiers, typeID] = parseHalfDeclaration<true>();
-        auto const parameter_idx = parameters.size();
-        parameters.emplace_back(typeID, qualifiers, name_token.originalString(current_file), false, parameter_idx);
+        parameters.emplace(name_token.originalString(current_file), {typeID, qualifiers, false});
         if (not tokens.pop_if(TokenType::COMMA)) break;
       }
       if(not tokens.pop_if(TokenType::RPAREN)) error(tokens.peek(), "Expected closing parenthesis in parameter list.");
@@ -875,8 +867,7 @@ class ParsingContext {
     if (not tokens.peek_is(TokenType::LBRACE))
       return_typeID = parseType();
 
-    auto const function_id = module.addFunction( name, std::move(parameters), return_typeID, is_public );
-    module.enterFunctionScope(function_id);
+    module.addFunction( Symbol::Function{name, is_public, std::move(parameters), return_typeID} );
 
     if (tokens.pop_if(TokenType::LBRACE)) {
       parseStatementsBetweenBraces();
@@ -951,6 +942,7 @@ public:
     }
   }
 };
+
 }
 
 bool Parser::parseTokens(TU& out_tu, std::span<Token> tokens) noexcept {

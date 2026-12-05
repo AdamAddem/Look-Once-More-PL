@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(THREADS_PREFER_PTHREAD_FLAG TRUE)
 find_package(Threads REQUIRED)
 
-find_package(LLVM 22.1.4 REQUIRED CONFIG)
+find_package(LLVM 23.1.5 REQUIRED CONFIG)
 
 add_executable(lom
   src/main.cpp

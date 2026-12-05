@@ -429,20 +429,20 @@ public:
   }
 };
 
-} // namespace
+}
 
 [[nodiscard]] bool tokenizeFile(eden::vector<Token>& out_tokens, File file) noexcept {
   return LexingContext::tokenize(out_tokens, file);
 }
 
-} // namespace LOM::Lexer
+}
 
 
 // TODO: Add more tests
 namespace LOM::LexerTest { namespace {
 using namespace std::string_view_literals;
 
-consteval Lexer::Token request(std::string_view single_token_str) {
+consteval Lexer::Token requestToken(std::string_view single_token_str) {
   std::string file_str{single_token_str};
   file_str += "\0..."sv;
   auto const file = File{ std::string_view(file_str) };
@@ -452,7 +452,62 @@ consteval Lexer::Token request(std::string_view single_token_str) {
   if (tokens.size() != 1 + Lexer::INVALID_TOKEN_PADDING) throw "Expected one token in request.";
   return tokens[0];
 }
-static_assert(request("::").is(Lexer::TokenType::DOUBLE_COLON));
+static_assert(requestToken("::").is(Lexer::TokenType::DOUBLE_COLON));
+static_assert(requestToken("fn").is(Lexer::TokenType::KEYWORD_FN));
+static_assert(requestToken("u32").is(Lexer::TokenType::KEYWORD_u32));
+static_assert(requestToken("not_eq").is(Lexer::TokenType::KEYWORD_NOT_EQUAL));
+static_assert(requestToken("__C").is(Lexer::TokenType::DUNDER_CEXTERN));
+static_assert(requestToken("_name2").isIdentifier());
+static_assert(requestToken("fn2").isIdentifier());
+static_assert(requestToken("retorn").isIdentifier());
+
+consteval bool WordTokens() {
+  for (auto const& word : Lexer::word_tokens) {
+    if (word.type == Lexer::TokenType::INVALID_TOKEN) continue;
+    if (not requestToken(word.strview()).is(word.type)) throw "Word token has incorrect type.";
+  }
+
+  return true;
+}
+
+consteval bool SymbolsAtEndOfFile() {
+  using enum Lexer::TokenType;
+  constexpr Lexer::WordToken symbols[] {
+    {"+", PLUS},         {"++", PLUSPLUS},
+    {"-", MINUS},        {"--", MINUSMINUS}, {"->", ARROW},
+    {"<", LESS},         {"<=", LESSEQ},
+    {">", GTR},          {">=", GTREQ},
+    {"!", KEYWORD_NOT},  {"!=", KEYWORD_NOT_EQUAL},
+    {"=", ASSIGN},       {"==", KEYWORD_EQUALS},
+    {":", COLON},        {"::", DOUBLE_COLON},
+    {"/", SLASH},        {"*", STAR},       {"%", MOD},
+    {"(", LPAREN},       {")", RPAREN},
+    {"{", LBRACE},       {"}", RBRACE},
+    {"[", LBRACKET},     {"]", RBRACKET},
+    {"@", ADDR},         {"&", AMPERSAND},  {",", COMMA},
+    {"$", DOLLAR},       {";", SEMI_COLON}, {".", DOT},
+  };
+  for (auto const& symbol : symbols) {
+    auto const spelling = symbol.strview();
+    auto const token = requestToken(spelling);
+    if (not token.is(symbol.type)) throw "Symbol at end of file has incorrect type.";
+    if (token.length != spelling.size() or token.position != 0) throw "Symbol at end of file has incorrect span.";
+  }
+
+  return true;
+}
+
+consteval bool Whitespace() {
+  constexpr auto file = File{" \tfirst\r\n\fsecond \t\0..."sv};
+  eden::vector<Lexer::Token> tokens;
+  if (Lexer::LexingContext::tokenize(tokens, file)) throw "Unexpected lexer error in whitespace test.";
+
+  if (tokens.size() != 2 + Lexer::INVALID_TOKEN_PADDING) throw "Expected two tokens separated by whitespace.";
+  if (not tokens[0].isIdentifier() or tokens[0].originalString(file) != "first") throw "Expected identifier after leading whitespace.";
+  if (not tokens[1].isIdentifier() or tokens[1].originalString(file) != "second") throw "Expected identifier after mixed whitespace.";
+
+  return true;
+}
 
 consteval bool CharLiterals() {
   constexpr auto file = File{
@@ -519,8 +574,110 @@ consteval bool StringLiterals() {
   return true;
 }
 
+consteval bool AdjacentSymbols() {
+  using enum Lexer::TokenType;
+  constexpr auto file = File{"+++-->><=!==\0..."sv};
+  constexpr Lexer::Token expected[] {
+    {PLUSPLUS, 2, 0},
+    {PLUS, 1, 2},
+    {MINUSMINUS, 2, 3},
+    {GTR, 1, 5},
+    {GTR, 1, 6},
+    {LESSEQ, 2, 7},
+    {KEYWORD_NOT_EQUAL, 2, 9},
+    {ASSIGN, 1, 11},
+  };
+  constexpr auto num_expected_tokens = std::size(expected);
+
+  eden::vector<Lexer::Token> tokens;
+  Lexer::LexingContext::tokenize(tokens, file);
+
+  if (tokens.size() != num_expected_tokens + Lexer::INVALID_TOKEN_PADDING) throw "Unexpected token count in adjacent symbol test.";
+  for (sz_t i{}; i < num_expected_tokens; ++i) {
+    if (tokens[i].type != expected[i].type) throw "Unexpected token type in adjacent symbol test.";
+    if (tokens[i].length != expected[i].length or tokens[i].position != expected[i].position) throw "Unexpected token span in adjacent symbol test.";
+  }
+
+  return true;
+}
+
+consteval bool BooleanLiterals() {
+  constexpr auto file = File{"true false\0..."sv};
+  eden::vector<Lexer::Token> tokens;
+  Lexer::LexingContext::tokenize(tokens, file);
+
+  if (tokens.size() != 2 + Lexer::INVALID_TOKEN_PADDING) throw "Expected two boolean literal tokens.";
+  if (not tokens[0].is(Lexer::TokenType::BOOL_LITERAL) or tokens[0].getBool(file) == false) throw "Expected true.";
+  if (not tokens[1].is(Lexer::TokenType::BOOL_LITERAL) or tokens[1].getBool(file) == true) throw "Expected false.";
+
+  return true;
+}
+
+consteval bool NumericLiterals() {
+  using enum Lexer::TokenType;
+  constexpr auto file = File{"42 3.14 2.5f+7f\0..."sv};
+  constexpr Lexer::Token expected[] {
+    {INTEGER_LITERAL, 2, 0},
+    {DOUBLE_LITERAL, 4, 3},
+    {FLOAT_LITERAL, 3, 8},
+    {PLUS, 1, 12},
+    {FLOAT_LITERAL, 1, 13},
+  };
+  constexpr auto num_expected_tokens = std::size(expected);
+
+  eden::vector<Lexer::Token> tokens;
+  Lexer::LexingContext::tokenize(tokens, file);
+
+  if (tokens.size() != num_expected_tokens + Lexer::INVALID_TOKEN_PADDING) throw "Unexpected token count in numeric literal test.";
+  for (sz_t i{}; i < num_expected_tokens; ++i) {
+    if (tokens[i].type != expected[i].type) throw "Unexpected token type in numeric literal test.";
+    if (tokens[i].length != expected[i].length or tokens[i].position != expected[i].position) throw "Unexpected token span in numeric literal test.";
+  }
+
+  return true;
+}
+
+consteval bool EscapedAndEmptyStrings() {
+  constexpr auto file = File{"\"a\\\"b\\\\c\"\"\"\0..."sv};
+  eden::vector<Lexer::Token> tokens;
+  Lexer::LexingContext::tokenize(tokens, file);
+
+  if (tokens.size() != 2 + Lexer::INVALID_TOKEN_PADDING) throw "Expected two string literal tokens.";
+  if (not tokens[0].is(Lexer::TokenType::ESCAPED_STRING_LITERAL) or tokens[0].originalString(file) != "a\\\"b\\\\c") throw "Incorrect escaped string token.";
+  if (not tokens[1].is(Lexer::TokenType::STRING_LITERAL) or not tokens[1].getString(file).empty()) throw "Expected an empty string literal.";
+
+  return true;
+}
+
+consteval bool Comments() {
+  constexpr auto file = File{
+    "before# ignored\n"
+    "\t#{ outer #{ inner }# still outer\n"
+    "}#after# ignored through EOF"
+    "\0..."sv
+  };
+  eden::vector<Lexer::Token> tokens;
+  Lexer::LexingContext::tokenize(tokens, file);
+
+  if (tokens.size() != 2 + Lexer::INVALID_TOKEN_PADDING) throw "Expected two identifiers around comments.";
+  if (not tokens[0].isIdentifier() or tokens[0].originalString(file) != "before") throw "Expected identifier before comments.";
+  if (not tokens[1].isIdentifier() or tokens[1].originalString(file) != "after") throw "Expected identifier after nested comment.";
+  for (sz_t i{2}; i < tokens.size(); ++i)
+    if (not tokens[i].isInvalid()) throw "Expected invalid token padding after the final comment.";
+
+  return true;
+}
+
+static_assert(WordTokens());
+static_assert(SymbolsAtEndOfFile());
+static_assert(Whitespace());
 static_assert(CharLiterals());
 static_assert(EscapedCharLiterals());
 static_assert(StringLiterals());
+static_assert(AdjacentSymbols());
+static_assert(BooleanLiterals());
+static_assert(NumericLiterals());
+static_assert(EscapedAndEmptyStrings());
+static_assert(Comments());
 
 }}

@@ -5,6 +5,6 @@
 namespace LOM {
 static constexpr auto SYMBOL_TABLE_SIZE = 48;
 static constexpr auto SYMBOL_TABLE_ALIGNMENT = 8;
-static constexpr auto MODULE_SIZE = 112;
+static constexpr auto MODULE_SIZE = 96;
 static constexpr auto MODULE_ALIGNMENT = 8;
 }

@@ -86,8 +86,8 @@ Compilation speed is also a priority, speeds of >250k lines of code per second h
     }
 ---
 ### How to Build
-Currently the only dependencies are LLVM 22 and my own library which is included as a submodule. <br>
-Clang or GCC is required in the system which runs the executable in order to support linking and compiling external objects. <br>
+Currently the only dependencies are LLVM 23 and my own library which is included as a submodule. <br>
+Clang or GCC is required on the system which runs the executable in order to support linking and compiling external objects. <br>
 Windows is not very well supported, and probably won't work. I'll get around to it! <br>
 
 Clone and compile as such:

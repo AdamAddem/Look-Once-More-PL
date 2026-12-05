@@ -31,7 +31,8 @@ std::string functionToString(Symbol::Function const& fn) noexcept {
 
   for (u16_t i{}; i<fn.num_parameters; ++i) {
     auto const& parameter = fn.getLocal(i);
-    res.append( std::format("{}: {}, " , parameter.nameof(), parameter.typeID.toString()) );
+    auto const parameter_name = fn.locals.getKeyOf(i);
+    res.append( std::format("{}: {}, " , parameter_name, parameter.typeID.toString()) );
   }
 
   if (fn.is_variadic)
@@ -140,8 +141,11 @@ sz_t printInstruction(Instruction instruction, File file, std::string_view modul
   case FUNCTION: std::println("Function {}", instruction.original_string(file)); return 0;
 
   case MODULE_GLOBAL: {
-    auto const& global = getModule(instruction.module_member_data.module_id).getVariable(instruction.module_member_data.member_id);
-    std::println("Global {} from module {}", global.nameof(), module_name);
+    auto const& module = getModule(instruction.module_member_data.module_id);
+    auto const global_id = instruction.module_member_data.member_id;
+    auto const& global = module.getVariable(global_id);
+    auto const global_name = module.getVariableName(eden::unsafe, &global);
+    std::println("Global {} from module {}", global_name, module_name);
     return 0;
   }
   case MODULE_FUNCTION: {
@@ -151,7 +155,14 @@ sz_t printInstruction(Instruction instruction, File file, std::string_view modul
   }
 
   // this doesn't have to be one line but its really funny
-  case TYPE_VARIABLE: std::println("Type Variable {}", getModule(instruction.type_member_data.custom_type_module_id).getCustomType( TypeID{ .derived = TypeID::CUSTOM, .module_id = instruction.type_member_data.custom_type_module_id, .id = instruction.type_member_data.custom_type_id } ).member_table().getVariable(instruction.type_member_data.member_id).nameof()); return 0;
+  case TYPE_VARIABLE: {
+    auto const& module = getModule(instruction.type_member_data.custom_type_module_id);
+    auto const  custom_typeID = TypeID{.derived = TypeID::CUSTOM, .module_id = instruction.type_member_data.custom_type_module_id, .id = instruction.type_member_data.custom_type_id};
+    auto const& custom_type = module.getCustomType(custom_typeID);
+    auto const& variable = custom_type.member_table().getVariable(instruction.type_member_data.member_id);
+    auto const  variable_name = custom_type.member_table().getVariableName(eden::unsafe, &variable);
+    std::println("Type Variable {}", variable_name); return 0;
+  }
 
   case LOCAL: std::println("Local {}", instruction.local_data.id); return 0;
 
@@ -273,7 +284,7 @@ printFunction(TU const& tu, u16_t fn_id) noexcept {
 
   auto const num_locals = fn_symbol.locals.size();
   for (sz_t i{}; i<num_locals; ++i) {
-    std::print("{}: {}, ", fn_symbol.getLocal(i).nameof(), fn_symbol.getLocal(i).typeID.toString());
+    std::print("{}: {}, ", fn_symbol.locals.getKeyOf(i), fn_symbol.getLocal(i).typeID.toString());
   }
   std::println("\n");
 

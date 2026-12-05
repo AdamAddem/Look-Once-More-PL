@@ -257,14 +257,17 @@ PureFN [[nodiscard]] u16_t LOM::getNumTUs() noexcept { return Globals::numTUs();
 static_assert(not Settings::MULTITHREADING_SUPPORT);
 void LOM::addExternDeclaration(
   std::string_view name,
-  eden::swap_vector16<Symbol::Variable>&& arguments,
+  eden::flat_map16<std::string_view, Symbol::Variable>&& arguments,
   TypeID return_typeID,
   bool is_variadic) noexcept {
   assert(Globals::getCurrentBuildStage() == BuildStage::PARSING);
 
   auto& cTU = Globals::getTU(C_TU_ID).peepir_tu;
   auto& cModule = cTU.module;
-  cModule.addFunction(name, std::move(arguments), return_typeID, true, is_variadic);
+
+  auto fn = Symbol::Function{name, true, std::move(arguments), return_typeID};
+  fn.is_variadic = is_variadic;
+  cModule.addFunction(std::move(fn));
 }
 
 namespace {

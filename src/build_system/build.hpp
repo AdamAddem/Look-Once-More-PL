@@ -2,7 +2,7 @@
 #include "settings.hpp"
 
 #include "edenlib/shortened_macros.hpp"
-#include "edenlib/vectors/swap_vector.hpp"
+#include "edenlib/flat_map.hpp"
 #include <string_view>
 #include <optional>
 
@@ -39,7 +39,7 @@ PureFN [[nodiscard]] u16_t getNumTUs() noexcept;
 // call during parsing
 void addExternDeclaration(
   std::string_view name,
-  eden::swap_vector16<Symbol::Variable>&& arguments,
+  eden::flat_map16<std::string_view, Symbol::Variable>&& arguments,
   TypeID return_typeID,
   bool is_variadic) noexcept;
 
